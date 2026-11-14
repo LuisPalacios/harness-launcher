@@ -128,6 +128,8 @@ To bind a key directly to one action, add this to `keybindings.json`:
 
 New sessions run the bare command. Change any command or argument from the Settings UI.
 
+**Aliases and shell functions.** The launcher types the command line into a terminal with your default profile instead of starting the executable itself, so an alias or function with the same name as the command wraps every action. With `alias claude='claude --allow-dangerously-skip-permissions'` in `~/.bashrc`, **Continue last session** runs `claude --allow-dangerously-skip-permissions --continue`. This works when `command` is a bare name, not an absolute path, and the alias lives in the shell of your default terminal profile. PowerShell aliases cannot carry arguments, so define a function there instead, for example `function claude { claude.exe --allow-dangerously-skip-permissions @args }` on Windows.
+
 **Detection.** A harness shows up only when its command is on `PATH` **and** `<command> --version` prints a version number within 3 seconds. Being found on `PATH` is not enough: some editors install a stub named after a CLI that prints "not installed" and exits successfully. On macOS and Linux, a command missing from `PATH` is also looked up in `~/.local/bin`, `/opt/homebrew/bin` and `/usr/local/bin`, because VS Code started from the Dock or a desktop launcher can miss folders that only the shell profile adds. To list a harness anyway, set its **Enabled** setting to `always`. A harness that was not found is checked again every time the launcher opens; after updating a CLI that was found, click **Refresh detection**.
 
 ## Settings
