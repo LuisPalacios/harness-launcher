@@ -27,28 +27,19 @@ In Codex, invoke this skill with `$merge-pr` and the same arguments. Follow the 
 - **Never remove a worktree with uncommitted or unpushed state** unless the user overrides.
 - **Derive the gh user from this clone's `remote.origin.url`** — never hardcode.
 
-## Universal gh-user detection
+## GitHub CLI account
 
-Same snippet as `/work-issue`. Run it before every `gh` call.
-
-```bash
-origin_url=$(git config --get remote.origin.url)
-expected_owner=$(echo "$origin_url" | sed -E 's|.*[:/]([^/]+)/[^/]+$|\1|' | sed 's|\.git$||')
-active_user=$(gh auth status 2>&1 | grep -oE 'account [A-Za-z0-9-]+' | head -1 | awk '{print $2}')
-if [ "$active_user" != "$expected_owner" ]; then
-  gh auth switch --user "$expected_owner"
-fi
-```
+Same rule as `/work-issue`: run every `gh` call through `./scripts/gh-as-owner.sh <gh arguments>` from the clone or worktree. It acts as the owner of `remote.origin.url` for that one call and leaves gh's active account, shared by every terminal and agent session, alone. Never run `gh auth switch`. When the wrapper reports no login for the owner, stop and ask the user to log in.
 
 ---
 
 ## Step 1: Preflight
 
-- Run the gh-user detection.
+- Run `./scripts/gh-as-owner.sh --owner`.
 - Fetch PR metadata:
 
   ```bash
-  gh pr view <PR#> --json number,title,state,mergeable,statusCheckRollup,headRefName,baseRefName,url
+  ./scripts/gh-as-owner.sh pr view <PR#> --json number,title,state,mergeable,statusCheckRollup,headRefName,baseRefName,url
   ```
 
 - Report to the user: PR number, title, base branch, head branch, state, mergeable status.
@@ -58,7 +49,7 @@ fi
 ## Step 2: Freshness check
 
 - `cd` into the PR's worktree.
-- Check for uncommitted or unpushed state **now**, before the merge. `gh pr merge --delete-branch` also deletes the local branch and removes its worktree, so after the merge there is nothing left to check:
+- Check for uncommitted or unpushed state **now**, before the merge. `./scripts/gh-as-owner.sh pr merge --delete-branch` also deletes the local branch and removes its worktree, so after the merge there is nothing left to check:
 
   ```bash
   git status --porcelain        # must be empty
@@ -84,7 +75,7 @@ fi
 
 - Re-read `statusCheckRollup` after any re-push.
 - All checks must be `SUCCESS` (or neutral).
-- If any are `FAILURE` / `CANCELLED` / `TIMED_OUT`, stop. Report which checks failed with their log URLs (`gh run view` for Actions). Do not propose merging.
+- If any are `FAILURE` / `CANCELLED` / `TIMED_OUT`, stop. Report which checks failed with their log URLs (`./scripts/gh-as-owner.sh run view` for Actions). Do not propose merging.
 - If any are still `IN_PROGRESS` / `QUEUED`, tell the user CI is still running and stop. They can re-invoke the skill when CI completes.
 
 ## Step 4: Merge gate
@@ -92,10 +83,10 @@ fi
 - Show the exact merge command and wait for explicit go-ahead:
 
   ```bash
-  gh pr merge <PR#> --squash --delete-branch
+  ./scripts/gh-as-owner.sh pr merge <PR#> --squash --delete-branch
   ```
 
-- Prefer `--squash` unless the repo convention says otherwise (scan `gh pr list --state merged --limit 5 --json mergeCommit` if unsure). `--delete-branch` deletes the remote branch after merge, and also the local branch together with its worktree (observed with gh 2.102).
+- Prefer `--squash` unless the repo convention says otherwise (scan `./scripts/gh-as-owner.sh pr list --state merged --limit 5 --json mergeCommit` if unsure). `--delete-branch` deletes the remote branch after merge, and also the local branch together with its worktree (observed with gh 2.102).
 
 **Wait for explicit go-ahead** ("merge it", "go ahead", "ship it").
 
@@ -105,7 +96,7 @@ After successful merge:
 
 1. Leave the worktree: `cd` back to the main clone.
 2. Update main: `git fetch origin && git checkout main && git pull --ff-only origin main`.
-3. Check what `gh pr merge --delete-branch` left behind: `git worktree list` and `git branch --list <branch-name>`. If both are gone, skip to step 5.
+3. Check what `./scripts/gh-as-owner.sh pr merge --delete-branch` left behind: `git worktree list` and `git branch --list <branch-name>`. If both are gone, skip to step 5.
 4. Otherwise remove what is left. The worktree was checked clean in Step 2; if it changed since, stop and ask. Do not run `git worktree remove --force` without explicit instruction.
 
    ```bash
@@ -121,4 +112,4 @@ After successful merge:
 
 - The skill is resumable — if the merge succeeded but cleanup failed, re-invoking it from the main clone will notice the PR is `MERGED` and skip to Step 5.
 - If the worktree was already removed manually, skip Step 5 silently.
-- Never delete the `main` branch. Never run `gh pr merge` on a PR whose `baseRefName` is not the repo's default branch without confirming with the user first.
+- Never delete the `main` branch. Never run `./scripts/gh-as-owner.sh pr merge` on a PR whose `baseRefName` is not the repo's default branch without confirming with the user first.
