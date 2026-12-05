@@ -31,43 +31,26 @@ In Codex, invoke this skill with `$work-issue` and the same arguments. Follow th
 
 ## Resumability
 
-Each phase begins by reading current git state (`git rev-parse --abbrev-ref HEAD`, `git worktree list`, `git log -1`, `gh pr view` if a PR exists). If `/work-issue <N>` is re-invoked mid-flow, jump to the right phase instead of restarting.
+Each phase begins by reading current git state (`git rev-parse --abbrev-ref HEAD`, `git worktree list`, `git log -1`, `./scripts/gh-as-owner.sh pr view` if a PR exists). If `/work-issue <N>` is re-invoked mid-flow, jump to the right phase instead of restarting.
 
-## Universal gh-user detection
+## GitHub CLI account
 
-Run this before every `gh` command. It is portable across Git Bash (Windows), macOS, and Linux.
+Run every `gh` command through `./scripts/gh-as-owner.sh <gh arguments>` from the clone or worktree. It acts as the owner of `remote.origin.url` (HTTPS or SSH) for that one command, with a `GH_TOKEN` read by `gh auth token --user <owner>`, and leaves gh's active account alone. That account is shared by every terminal and agent session on the machine, so never run `gh auth switch`. The wrapper works the same in Git Bash (Windows), macOS and Linux.
 
 ```bash
-# Derive expected owner from this clone's origin remote.
-# Handles HTTPS (https://github.com/OWNER/REPO.git)
-# and SSH   (git@github.com:OWNER/REPO.git).
-origin_url=$(git config --get remote.origin.url)
-expected_owner=$(echo "$origin_url" | sed -E 's|.*[:/]([^/]+)/[^/]+$|\1|' | sed 's|\.git$||')
-
-# What user does gh currently consider active?
-active_user=$(gh auth status 2>&1 | grep -oE 'account [A-Za-z0-9-]+' | head -1 | awk '{print $2}')
-
-echo "expected=$expected_owner active=$active_user"
-
-if [ "$active_user" != "$expected_owner" ]; then
-  gh auth switch --user "$expected_owner" || {
-    echo "gh does not know user '$expected_owner'. Run:"
-    echo "  gh auth login --hostname github.com --web"
-    exit 1
-  }
-fi
+./scripts/gh-as-owner.sh --owner   # the account the commands below act as
 ```
 
-If `gh auth switch` fails (the owner is not in `gh auth status`), stop and ask the user to log in manually. Never attempt non-interactive auth.
+When the wrapper reports that gh has no login for the owner, stop and ask the user to log in manually (`gh auth login --hostname github.com --web`). Never attempt non-interactive auth.
 
 ---
 
 ## Step 1: Preflight
 
 - Confirm we are in the main clone, not already inside a worktree: `git rev-parse --show-toplevel` and `git rev-parse --git-dir`. If the git dir is under `.git/worktrees/`, we're in a worktree — re-invoke in the main clone.
-- Run the gh-user detection snippet above.
+- Run `./scripts/gh-as-owner.sh --owner` and use the wrapper for every `gh` command (see "GitHub CLI account").
 - `git fetch origin`.
-- Read the issue: `gh issue view <N> --json number,title,body,labels`.
+- Read the issue: `./scripts/gh-as-owner.sh issue view <N> --json number,title,body,labels`.
 - Derive slug from title: lowercase, replace non-`[a-z0-9]+` with `-`, collapse repeats, trim to 40 chars.
 - Derive branch name `<type>/<N>-<slug>`:
   - `fix` if the issue has label `bug`.
@@ -177,7 +160,7 @@ If Step 8 rebased commits that were already pushed, use `--force-with-lease` ins
 
 ## Step 10: PR gate
 
-Draft the PR title (≤72 chars, no leading scope prefix unless the repo convention uses one — scan recent `gh pr list --state merged --limit 10` titles to match style) and body.
+Draft the PR title (≤72 chars, no leading scope prefix unless the repo convention uses one — scan recent `./scripts/gh-as-owner.sh pr list --state merged --limit 10` titles to match style) and body.
 
 PR body template:
 
@@ -199,7 +182,7 @@ Closes #<N>
 Show the title and body. **Wait for explicit go-ahead.** Then:
 
 ```bash
-gh pr create --title "<title>" --body "$(cat <<'EOF'
+./scripts/gh-as-owner.sh pr create --title "<title>" --body "$(cat <<'EOF'
 <body>
 EOF
 )"
@@ -207,7 +190,7 @@ EOF
 
 ## Step 11: Stop
 
-- Report the PR URL from the `gh pr create` output.
+- Report the PR URL from the `./scripts/gh-as-owner.sh pr create` output.
 - Do **not** merge, do not auto-enable merge, do not comment further.
 - Tell the user: "PR up at `<url>`. Run `/merge-pr <PR#>` when you're ready to merge."
 

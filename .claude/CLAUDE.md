@@ -38,6 +38,7 @@ Keep this section in sync with the real tree.
 - `test/unit/`: Bun unit tests. `test/integration/`: `@vscode/test-cli` tests. `test/fixtures/`: a multi-root fixture workspace. Each test folder has its own `tsconfig.json` (Bun or Mocha globals).
 - `media/`: original artwork. `harness-launcher.svg` is the source of the Marketplace icon `harness-launcher.png` (256×256, `magick -background none -density 768 media/harness-launcher.svg -resize 256x256 -depth 8 PNG32:media/harness-launcher.png`). `harness-launcher-toolbar.svg` is the editor title bar button, the same rocket without the tile; keep both SVGs in sync. `harness-launcher-glyph.woff` is the status bar icon: the toolbar rocket as a one-color font glyph (U+E000), because the status bar only draws font icons. Rebuild it with `uv run media/harness-launcher-glyph.py` after changing the toolbar SVG. `demo.gif` is the README demo.
 - `esbuild.mjs`: bundles `src/extension.ts` into `dist/extension.js`; `--tests` also bundles the integration suite into `out/test/`.
+- `scripts/`: maintainer tooling, outside the packaged extension. `gh-as-owner.sh` runs one `gh` command as the owner of `origin` without switching gh's active account; `test-gh-as-owner.sh` checks it with a fake `gh`.
 - `package.json`: manifest, settings contributions and scripts. `tsconfig.json`, `.oxlintrc.json`, `.vscodeignore`: tool config.
 - `dist/`, `out/`, `.vscode-test/`: build and test output, ignored by git.
 - `.claude/CLAUDE.md`: shared instructions; `.claude/context/`: task-specific guidance; `.claude/rules/`: authoring rules; `.claude/skills/`: canonical skills.
@@ -146,13 +147,13 @@ Publishing to the Marketplace or Open VSX is irreversible for a given version nu
 
 ## GitHub CLI (`gh`) account
 
-This repo is owned by the `LuisPalacios` GitHub account. Before any `gh` command, derive the owner from `remote.origin.url` and switch in the same command:
+This repo is owned by the `LuisPalacios` GitHub account. Run every `gh` command through `./scripts/gh-as-owner.sh`, which derives the owner from `remote.origin.url` and passes that account's token to that one command in `GH_TOKEN`:
 
 ```bash
-gh auth switch --hostname github.com --user LuisPalacios
+./scripts/gh-as-owner.sh pr view 12 --json state
 ```
 
-Never assume the active account is correct; it changes between sessions.
+Never run `gh auth switch`: gh keeps one active account per host, shared by every terminal and agent session, so a switch in one session changes the account of all the others. Never assume the active account is correct either. `bash scripts/test-gh-as-owner.sh` checks the wrapper with a fake `gh`.
 
 ## Anonymize before posting to GitHub
 
